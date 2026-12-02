@@ -6,34 +6,34 @@
 #include <fstream>
 #include <string>
 
-// g++ -std=c++17 chemi_and_res.cpp main.cpp
+// g++ -std=c++17 non_ideal_mhd_effect.cpp main.cpp
 
 void SetDustSingleSize(DustState &dust, double ad, double fdg, double rhog, double rhodi);
-
 void SetDustMRNSizeDistribution(DustState &dust, int nbin, double admin, double admax, double q, double fdg, double rhog, double rhodi);
 
+double IonizationRate(double number_density, double temperature, double zeta0, bool attenuation);
+double MagneticField(double number_density);
+
 void Test1();
-
 void Test2();
-
 void Test3();
 
-int main()
-{
-    Test1();
+
+int main() {
+    // Test1();
     // Test2();
-    // Test3();
+    Test3();
 
     return 0;
 }
 
-void Test1()
-{
+
+void Test1() {
     int nbin;
     double ng, rhog, T, zeta, B, ad, admin, admax, q, fdg, rhodi;
 
     ng    = 1.0e4;
-    rhog  = 2.34 * cst::PROTON_MASS * ng;
+    rhog  = 2.34 * constants::kProtonMass * ng;
     T     = 10.0;
     zeta  = 1.0e-17;
     ad    = 1.0e-5;
@@ -102,27 +102,23 @@ void Test1()
 
 void Test2()
 {
-    int N = 150;
-    int nbin = 30;
-    double ng, rhog, T, zeta, B, ad, admin, admax, q, fdg, rhodi;
-    double ng1, ng2, dlnng, ngc, gammaT;
-    double nd0, ndp1, ndm1;
-    std::string filename ="test2_MRN.txt";
+    std::string filename ="test_MRN.txt";
 
-    ng1    = 1.0e4;
-    ng2    = 1.0e15;
-    dlnng  = (std::log10(ng2) - std::log10(ng1)) / (double(N-1));
-    gammaT = 7.0 / 5.0;
-    ngc    = 2.0e10;
+    const int N = 150;
+    const double ng1 = 1.0e4;
+    const double ng2 = 1.0e15;
+    const double dlnng  = (std::log10(ng2) - std::log10(ng1)) / (static_cast<double>(N-1));
+    const double gammaT = 7.0 / 5.0;
+    const double ngc = 2.0e10;
+    const double zeta0 = 1.0e-17;
 
-    zeta  = 1.0e-17;
-    ad    = 1.0e-5;
-    admin = 5.0e-7;
-    // admin = 1.0e-5;
-    admax = 2.5e-5;
-    q     = -3.5;
-    fdg   = 1.0e-2;
-    rhodi = 2.0;
+    const int nbin = 30;
+    const double ad = 1.0e-5;
+    const double admin = 1.0e-5;
+    const double admax = 2.5e-5;
+    const double q = -3.5;
+    const double fdg = 1.0e-2;
+    const double rhodi = 2.0;
 
     DustState dust;
     dust.AllocateArrays(nbin);
@@ -138,27 +134,33 @@ void Test2()
 
     file << std::scientific;
     for (int i = 0; i < N; ++i){
-        ng   = ng1 * std::pow(10.0, dlnng*double(i));
-        rhog = 2.34 * cst::PROTON_MASS * ng;
-        T    = 10.0 * (1.0 + gammaT * std::pow(ng / ngc, gammaT - 1.0));
-        B    = 2.0e-7 * std::sqrt(ng);
-        // SetDustSingleSize(dust, ad, fdg, rhog, rhodi);
-        SetDustMRNSizeDistribution(dust, nbin, admin, admax, q, fdg, rhog, rhodi);
+        double ng = ng1 * std::pow(10.0, dlnng*double(i));
+        double rhog = 2.34 * constants::kProtonMass * ng;
+        double T = 10.0 * (1.0 + gammaT * std::pow(ng / ngc, gammaT - 1.0));
+        double B = 2.0e-7 * std::sqrt(ng);
+        double zeta = IonizationRate(ng, T, zeta0, true);
+
+        SetDustSingleSize(dust, ad, fdg, rhog, rhodi);
+        // SetDustMRNSizeDistribution(dust, nbin, admin, admax, q, fdg, rhog, rhodi);
         cid.SetParameters(ng, T, zeta, &dust);
         cid.CalculateIonizationDegree(&gcs);
-        nd0  = dust.GetTotalNeutralDustNumberDensity();
-        ndp1 = dust.GetTotalPositivelySingleChargedDustNumberDensity();
-        ndm1 = dust.GetTotalNegativelySingleChargedDustNumberDensity();
+        double nd0  = dust.GetTotalNeutralDustNumberDensity();
+        double ndp1 = dust.GetTotalPositivelySingleChargedDustNumberDensity();
+        double ndm1 = dust.GetTotalNegativelySingleChargedDustNumberDensity();
         nih.CalculateResistivity(ng, T, B, &gcs, &dust);
         // std::cout << std::scientific << ng << " " << T << " " << (gcs.ne_/ng) << " " << (gcs.ni_/ng) << std::endl;
-        file << ng << " " << T << " " << (gcs.ne_/ng) << " " << (gcs.ni_/ng) << " "
-             << (nd0/ng) << " " << (ndp1/ng) << " " << (ndm1/ng) << " "
-             << nih.cond_.sigmaO_e_ << " " << nih.cond_.sigmaH_e_ << " " << nih.cond_.sigmaP_e_ << " "
-             << nih.cond_.sigmaO_i_ << " " << nih.cond_.sigmaH_i_ << " " << nih.cond_.sigmaP_i_ << " "
-             << nih.cond_.sigmaO_d_ << " " << nih.cond_.sigmaH_d_ << " " << nih.cond_.sigmaP_d_ << " "
-             << nih.cond_.sigmaO_   << " " << nih.cond_.sigmaH_   << " " << nih.cond_.sigmaP_   << " "
-             << nih.res_.etaO_ << " " << nih.res_.etaH_ << " " << nih.res_.etaA_ << " "
-             << std::endl;
+        file << ng << " "
+            << T  << " "
+            << B  << " "
+            << zeta << " "
+            << (gcs.ne_/ng) << " " << (gcs.ni_/ng) << " "
+            << (nd0/ng) << " " << (ndp1/ng) << " " << (ndm1/ng) << " "
+            << nih.cond_.sigmaO_e_ << " " << nih.cond_.sigmaH_e_ << " " << nih.cond_.sigmaP_e_ << " "
+            << nih.cond_.sigmaO_i_ << " " << nih.cond_.sigmaH_i_ << " " << nih.cond_.sigmaP_i_ << " "
+            << nih.cond_.sigmaO_d_ << " " << nih.cond_.sigmaH_d_ << " " << nih.cond_.sigmaP_d_ << " "
+            << nih.cond_.sigmaO_   << " " << nih.cond_.sigmaH_   << " " << nih.cond_.sigmaP_   << " "
+            << nih.res_.etaO_ << " " << nih.res_.etaH_ << " " << nih.res_.etaA_ << " "
+            << std::endl;
     }
 
     file.close();
@@ -172,14 +174,14 @@ void Test3()
     double dzH = zHmax / double(Nz - 1.0);
     double zH;
 
-    double Ms    = 0.5 * cst::SOLAR_MASS; 
+    double Ms    = 0.5 * constants::kSolarMass; 
     double rAU   = 50.0;
-    double rcm   = 1.0 * cst::ASTRONOMICAL_UNIT;
+    double rcm   = 1.0 * constants::kAstronomicalUnit;
     double Sigma = 1.7e3 * std::pow(rAU, -1.5);
     double T     = 2.8e2 * std::pow(rAU, -0.5);
     // double T     = 1.5e2 * std::pow(rAU, -3.0/7.0);
-    double cs    = std::sqrt(cst::BOLTZMANN_CONSTANT * T / cst::GAS_MOLECULAR_MASS);
-    double Omega = std::sqrt(cst::GRAVITATIONAL_CONSTANT*Ms / (rcm * rcm * rcm));
+    double cs    = std::sqrt(constants::kBoltzmannConstant * T / constants::kGasMolecularMass);
+    double Omega = std::sqrt(constants::kGravitationalConstant * Ms / (rcm * rcm * rcm));
     double Hg    = cs / Omega;
     double rhog0 = Sigma / (std::sqrt(2.0*M_PI) * Hg);
     double Bz    = 1.0e-1;
@@ -211,7 +213,7 @@ void Test3()
     for (int i = 0; i < Nz; ++i) {
         zH   = dzH * i;
         rhog = rhog0 * std::exp(- 0.5 * zH * zH);
-        ng   = rhog / cst::GAS_MOLECULAR_MASS;
+        ng   = rhog / constants::kGasMolecularMass;
         zeta = 1.0e-17;
         SetDustMRNSizeDistribution(dust, nbin, admin, admax, q, fdg, rhog, rhodi);
         cid.SetParameters(ng, T, zeta, &dust);
@@ -225,22 +227,21 @@ void Test3()
         elsH = vA*vA / (Omega * nih.res_.etaH_);
         elsA = vA*vA / (Omega * nih.res_.etaA_);
         file << zH << " " << rhog << " " << (gcs.ne_/ng) << " " << (gcs.ni_/ng) << " "
-             << (nd0/ng) << " " << (ndp1/ng) << " " << (ndm1/ng) << " "
-             << nih.cond_.sigmaO_e_ << " " << nih.cond_.sigmaH_e_ << " " << nih.cond_.sigmaP_e_ << " "
-             << nih.cond_.sigmaO_i_ << " " << nih.cond_.sigmaH_i_ << " " << nih.cond_.sigmaP_i_ << " "
-             << nih.cond_.sigmaO_d_ << " " << nih.cond_.sigmaH_d_ << " " << nih.cond_.sigmaP_d_ << " "
-             << nih.cond_.sigmaO_   << " " << nih.cond_.sigmaH_   << " " << nih.cond_.sigmaP_   << " "
-             << nih.res_.etaO_ << " " << nih.res_.etaH_ << " " << nih.res_.etaA_ << " "
-             << elsO <<  " " << elsH << " " << elsA
-             << std::endl;
+            << (nd0/ng) << " " << (ndp1/ng) << " " << (ndm1/ng) << " "
+            << nih.cond_.sigmaO_e_ << " " << nih.cond_.sigmaH_e_ << " " << nih.cond_.sigmaP_e_ << " "
+            << nih.cond_.sigmaO_i_ << " " << nih.cond_.sigmaH_i_ << " " << nih.cond_.sigmaP_i_ << " "
+            << nih.cond_.sigmaO_d_ << " " << nih.cond_.sigmaH_d_ << " " << nih.cond_.sigmaP_d_ << " "
+            << nih.cond_.sigmaO_   << " " << nih.cond_.sigmaH_   << " " << nih.cond_.sigmaP_   << " "
+            << nih.res_.etaO_ << " " << nih.res_.etaH_ << " " << nih.res_.etaA_ << " "
+            << elsO <<  " " << elsH << " " << elsA
+            << std::endl;
     }
 
     file.close();
 }
 
 
-void SetDustSingleSize(DustState &dust, double ad, double fdg, double rhog, double rhodi)
-{
+void SetDustSingleSize(DustState &dust, double ad, double fdg, double rhog, double rhodi) {
     dust.nbin_ = 1;
     if (dust.IsAllocateArrays() == false) {
         dust.AllocateArrays();
@@ -251,8 +252,8 @@ void SetDustSingleSize(DustState &dust, double ad, double fdg, double rhog, doub
     dust.nd_[0] = fdg * rhog / dust.md_[0];
 }
 
-void SetDustMRNSizeDistribution(DustState &dust, int nbin, double admin, double admax, double q, double fdg, double rhog, double rhodi)
-{
+
+void SetDustMRNSizeDistribution(DustState &dust, int nbin, double admin, double admax, double q, double fdg, double rhog, double rhodi) {
     dust.nbin_ = nbin;
     if (dust.IsAllocateArrays() == false) {
         dust.AllocateArrays(nbin);
@@ -276,4 +277,31 @@ void SetDustMRNSizeDistribution(DustState &dust, int nbin, double admin, double 
         dust.nd_[i] = C1 * (std::pow(admax_i, 1.0 + q) - std::pow(admin_i, 1.0 + q)) / (1.0 + q);
 
     }
+}
+
+
+double IonizationRate(double number_density, double temperature, double zeta0, bool attenuation)
+{
+    double zeta;
+    if (attenuation) {
+        double zetaRA = 7.3e-19;
+        // zetaRA = 1.1e-22;
+        double sigma0 = 96.0;
+        double rho = 1.4 * constants::kProtonMass * number_density;
+        double sigmaH2 = std::sqrt(constants::kBoltzmannConstant * temperature * rho 
+            / (M_PI * constants::kGravitationalConstant * constants::kGasMolecularMass)
+        );
+        zeta = zeta0 * std::exp(-sigmaH2 / sigma0) + zetaRA;
+    } else {
+        zeta = zeta0;
+    }
+    return zeta;
+}
+
+
+double MagneticField(double number_density)
+{
+    double B = 1.43e-7 * std::sqrt(number_density);
+    // double B = 30.0e-6 * std::sqrt(number_density/1.0e4);
+    return B;
 }
